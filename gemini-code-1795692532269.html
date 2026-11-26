@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise Hierarchical RBAC Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+  <!-- TOP NAVIGATION BAR (Visible Only When Authenticated) -->
+  <header id="app-header" class="hidden bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="h-9 w-9 rounded-lg bg-indigo-500 flex items-center justify-center font-bold text-lg">R</div>
+        <div>
+          <h1 class="text-base font-semibold leading-tight">OrgHierarchy RBAC Portal</h1>
+          <p id="header-subtitle" class="text-xs text-slate-400">Authenticated Session</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 flex-wrap">
+        <div id="idle-badge" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 font-mono">
+          Auto-Logout: <span id="idle-countdown" class="font-semibold text-emerald-400">30:00</span>
+        </div>
+        <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+          <span id="user-display-name" class="text-sm font-medium"></span>
+          <span id="user-role-badge" class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-indigo-600 text-white"></span>
+        </div>
+        <button onclick="logout('You have signed out safely.')"
+          class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">
+          Logout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- GLOBAL NOTIFICATION BANNER -->
+  <div id="toast-bar" class="hidden max-w-4xl mx-auto mt-4 px-4 w-full">
+    <div id="toast-inner" class="rounded-lg px-4 py-3 text-sm font-medium flex justify-between items-center shadow-sm">
+      <span id="toast-text"></span>
+      <button onclick="hideToast()" class="ml-4 text-xs underline opacity-80">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- VIEW 1: LOGIN SCREEN (#/login) -->
+  <main id="login-view" class="flex-1 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 px-6 py-6 text-white">
+        <span class="text-xs uppercase tracking-wider font-semibold text-indigo-400">Restricted Access</span>
+        <h2 class="text-xl font-bold mt-1">Hierarchical RBAC Login</h2>
+        <p class="text-xs text-slate-400 mt-1">Authorized personnel only. Sessions expire after 30m idle time.</p>
+      </div>
+
+      <div id="config-warning" class="hidden bg-amber-50 border-b border-amber-200 px-6 py-3 text-xs text-amber-800">
+        <strong>Setup Needed:</strong> Replace <code>API_URL</code> inside <code>index.html</code> with your Google Apps Script Web App <code>/exec</code> URL.
+      </div>
+
+      <form id="login-form" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">User ID</label>
+          <input id="login-userid" type="text" required autocomplete="username" placeholder="e.g. ADMIN01, HOD01, ZM01"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none uppercase" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Password</label>
+          <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+
+        <button id="login-btn" type="submit"
+          class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm transition shadow-sm">
+          Sign In to Portal
+        </button>
+      </form>
+
+      <!-- Quick Demo Switcher (Set SHOW_DEMO_ACCOUNTS = false in script before production) -->
+      <div id="demo-accounts-box" class="bg-slate-50 border-t border-slate-200 px-6 py-4">
+        <p class="text-xs font-semibold text-slate-500 uppercase mb-2">Seed Test Accounts (Click to Autofill)</p>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button type="button" onclick="fillDemo('ADMIN01','Admin@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">ADMIN01</button>
+          <button type="button" onclick="fillDemo('HOD01','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">HOD01</button>
+          <button type="button" onclick="fillDemo('ZM01','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">ZM01</button>
+          <button type="button" onclick="fillDemo('ZM02','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">ZM02</button>
+          <button type="button" onclick="fillDemo('AM01','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">AM01</button>
+          <button type="button" onclick="fillDemo('BM01','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">BM01</button>
+          <button type="button" onclick="fillDemo('OM01','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">OM01</button>
+          <button type="button" onclick="fillDemo('HM01','Pass@123')" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-mono">HM01</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- VIEW 2: AUTHENTICATED ROLE DASHBOARD (#/dashboard) -->
+  <main id="dashboard-view" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div id="loading-indicator" class="hidden bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+      Synchronizing role-scoped hierarchy from Google Sheets...
+    </div>
+    <div id="dashboard-content" class="space-y-6"></div>
+  </main>
+
+  <script>
+    /* ========================================================================
+       1. CONFIGURATION
+       ======================================================================== */
+    const API_URL = "PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE";
+    const SHOW_DEMO_ACCOUNTS = true; // Set to false in live production
+    const INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 minutes
+
+    let lastActivityAt = Date.now();
+    let countdownInterval = null;
+    let dashboardState = null;
+    let activeAdminTab = 'HIERARCHY';
+
+    if (!SHOW_DEMO_ACCOUNTS) {
+      document.getElementById('demo-accounts-box').classList.add('hidden');
+    }
+    if (API_URL.includes("PASTE_YOUR_GOOGLE_APPS_SCRIPT")) {
+      document.getElementById('config-warning').classList.remove('hidden');
+    }
+
+    function fillDemo(uid, pwd) {
+      document.getElementById('login-userid').value = uid;
+      document.getElementById('login-password').value = pwd;
+    }
+
+    function esc(val) {
+      return String(val == null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /* ========================================================================
+       2. API CLIENT (CORS-SAFE POST TO GOOGLE APPS SCRIPT)
+       ======================================================================== */
+    async function apiCall(action, payload = {}) {
+      const token = sessionStorage.getItem('rbac_token') || '';
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, token, ...payload })
+      });
+      const json = await res.json();
+      if (!json.ok && json.code === 'UNAUTHORIZED') {
+        logout(json.error || 'Session expired. Please log in again.', true);
+        throw new Error(json.error || 'Unauthorized');
+      }
+      return json;
+    }
+
+    /* ========================================================================
+       3. 30-MINUTE INACTIVITY AUTO-LOGOUT & ROUTE GUARD
+       ======================================================================== */
+    function resetIdleTimer() {
+      if (!sessionStorage.getItem('rbac_token')) return;
+      lastActivityAt = Date.now();
+    }
+
+    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(evt => {
+      document.addEventListener(evt, resetIdleTimer, { passive: true, capture: true });
+    });
+
+    function startIdleWatcher() {
+      clearInterval(countdownInterval);
+      lastActivityAt = Date.now();
+      countdownInterval = setInterval(() => {
+        const token = sessionStorage.getItem('rbac_token');
+        if (!token) {
+          clearInterval(countdownInterval);
+          return;
+        }
+        const elapsed = Date.now() - lastActivityAt;
+        const remaining = INACTIVITY_LIMIT_MS - elapsed;
+        if (remaining <= 0) {
+          clearInterval(countdownInterval);
+          alert('Session expired after 30 minutes of inactivity. Please log in again.');
+          logout('Session expired due to 30 minutes of inactivity.');
+          return;
+        }
+        const mins = Math.floor(remaining / 60000);
+        const secs = Math.floor((remaining % 60000) / 1000);
+        const el = document.getElementById('idle-countdown');
+        el.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+        el.className = mins < 5 ? 'font-semibold text-amber-400' : 'font-semibold text-emerald-400';
+      }, 1000);
+    }
+
+    function enforceRouteGuard() {
+      const token = sessionStorage.getItem('rbac_token');
+      const userRaw = sessionStorage.getItem('rbac_user');
+
+      if (!token || !userRaw) {
+        window.location.hash = '#/login';
+        document.getElementById('app-header').classList.add('hidden');
+        document.getElementById('dashboard-view').classList.add('hidden');
+        document.getElementById('login-view').classList.remove('hidden');
+        return false;
+      }
+
+      const user = JSON.parse(userRaw);
+      window.location.hash = '#/dashboard';
+      document.getElementById('login-view').classList.add('hidden');
+      document.getElementById('app-header').classList.remove('hidden');
+      document.getElementById('dashboard-view').classList.remove('hidden');
+      document.getElementById('user-display-name').textContent = user.full_name + ' (' + user.user_id + ')';
+      document.getElementById('user-role-badge').textContent = user.role;
+      startIdleWatcher();
+      return true;
+    }
+
+    window.addEventListener('hashchange', () => {
+      const token = sessionStorage.getItem('rbac_token');
+      if (!token && window.location.hash !== '#/login') {
+        enforceRouteGuard();
+      }
+    });
+
+    /* ========================================================================
+       4. LOGIN & LOGOUT HANDLERS
+       ======================================================================== */
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideToast();
+      const btn = document.getElementById('login-btn');
+      const user_id = document.getElementById('login-userid').value.trim();
+      const password = document.getElementById('login-password').value;
+
+      btn.disabled = true;
+      btn.textContent = 'Verifying Credentials...';
+
+      try {
+        const res = await apiCall('login', {
+          user_id,
+          password,
+          client_info: navigator.userAgent
+        });
+
+        if (!res.ok) {
+          showToast(res.error || 'Login failed.', 'error');
+          return;
+        }
+
+        sessionStorage.setItem('rbac_token', res.token);
+        sessionStorage.setItem('rbac_user', JSON.stringify(res.user));
+        document.getElementById('login-password').value = '';
+
+        if (enforceRouteGuard()) {
+          await loadDashboard();
+        }
+      } catch (err) {
+        showToast('Cannot reach Google Apps Script API. Check API_URL and Web App deployment permissions.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Portal';
+      }
+    });
+
+    async function logout(message, skipServer = false) {
+      const token = sessionStorage.getItem('rbac_token');
+      sessionStorage.removeItem('rbac_token');
+      sessionStorage.removeItem('rbac_user');
+      clearInterval(countdownInterval);
+      dashboardState = null;
+      enforceRouteGuard();
+      if (message) showToast(message, 'info');
+
+      if (token && !skipServer && !API_URL.includes('PASTE_YOUR')) {
+        try {
+          await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'logout', token })
+          });
+        } catch (_) {}
+      }
+    }
+
+    /* ========================================================================
+       5. DASHBOARD RENDERING (ROLE-SCOPED HIERARCHY & TAGGING UI)
+       ======================================================================== */
+    async function loadDashboard() {
+      const loader = document.getElementById('loading-indicator');
+      const container = document.getElementById('dashboard-content');
+      loader.classList.remove('hidden');
+
+      try {
+        const res = await apiCall('getDashboard');
+        if (!res.ok) {
+          showToast(res.error || 'Failed to load dashboard.', 'error');
+          return;
+        }
+        dashboardState = res.data;
+        renderDashboard();
+      } catch (err) {
+        if (sessionStorage.getItem('rbac_token')) {
+          showToast('Error loading data: ' + err.message, 'error');
+        }
+      } finally {
+        loader.classList.add('hidden');
+      }
+    }
+
+    function renderDashboard() {
+      if (!dashboardState) return;
+      const { me, permissions, scope } = dashboardState;
+      const role = me.role;
+      const container = document.getElementById('dashboard-content');
+
+      let html = renderPermissionBanner(role, permissions);
+
+      if (role === 'ADMIN') {
+        html += renderAdminWorkspace(scope);
+      } else if (role === 'HOD') {
+        html += `<section class="space-y-4">
+          <h2 class="text-lg font-bold text-slate-900">HOD Command View — All Zonal Managers & Drill-Down</h2>
+          ${renderZonalList(scope.zonal_hierarchy || [])}
+        </section>`;
+      } else if (role === 'ZONAL') {
+        html += renderZonalPanel(scope.my_zone, scope.options);
+      } else if (role === 'AREA') {
+        html += renderAreaPanel(scope.my_area, scope.options);
+      } else if (role === 'BRANCH') {
+        html += `<section class="space-y-4">
+          <h2 class="text-lg font-bold text-slate-900">Branch Manager Panel — Assigned Branches, Operations & Sub-Hubs</h2>
+          ${(scope.my_branches || []).map(renderBranchCard).join('') || emptyCard('No Branches currently assigned to your User ID.')}
+        </section>`;
+      } else if (role === 'OPERATION') {
+        html += `<section class="space-y-4">
+          <h2 class="text-lg font-bold text-slate-900">Operation Manager Panel — Branch Operations & Hub Roster</h2>
+          ${(scope.my_branches || []).map(renderBranchCard).join('') || emptyCard('No Branch Operations currently assigned to your User ID.')}
+        </section>`;
+      } else if (role === 'HUB') {
+        html += renderHubManagerPanel(scope.my_hubs || []);
+      }
+
+      container.innerHTML = html;
+    }
+
+    function renderPermissionBanner(role, perms) {
+      const pills = [
+        ['Create Branch', perms.createBranch],
+        ['Tag Area Mgr', perms.tagArea],
+        ['Tag Branch Mgr', perms.tagBranch],
+        ['Zone Scope: ' + perms.viewZone, perms.viewZone !== 'NONE'],
+        ['HOD Data', perms.viewHOD]
+      ];
+      return `
+        <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div>
+            <span class="text-xs font-bold uppercase text-indigo-600">Server-Enforced Access Matrix</span>
+            <p class="text-sm font-semibold text-slate-800">Active Role Scope: ${esc(role)}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${pills.map(([label, ok]) => `
+              <span class="text-xs px-2.5 py-1 rounded-full font-medium ${ok ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400'}">
+                ${ok ? '✓ ' : '✕ '}${esc(label)}
+              </span>
+            `).join('')}
+          </div>
+        </div>`;
+    }
+
+    /* -------------------- SHARED DRILL-DOWN CARDS -------------------- */
+
+    function userBadge(u, fallbackLabel) {
+      if (!u) return `<span class="text-xs italic text-slate-400">${esc(fallbackLabel || 'Unassigned')}</span>`;
+      return `
+        <div class="text-xs">
+          <span class="font-semibold text-slate-800">${esc(u.full_name)}</span>
+          <span class="font-mono text-indigo-600 ml-1">(${esc(u.user_id)})</span>
+          <div class="text-slate-500">${esc(u.email || '—')}</div>
+        </div>`;
+    }
+
+    function renderBranchCard(b) {
+      const hubsHtml = (b.hubs || []).length
+        ? `<div class="grid sm:grid-cols-2 gap-2.5 mt-2">
+            ${b.hubs.map(h => `
+              <div class="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-800">${esc(h.hub_name)}</span>
+                  <span class="text-[11px] font-mono bg-slate-200 px-1.5 py-0.5 rounded">${esc(h.hub_code)}</span>
+                </div>
+                <div class="mt-1.5 pt-1.5 border-t border-slate-200">
+                  <span class="text-[11px] uppercase font-semibold text-slate-400 block">Hub Manager</span>
+                  ${userBadge(h.hub_manager, 'No Hub Manager')}
+                </div>
+              </div>
+            `).join('')}
+          </div>`
+        : `<p class="text-xs text-slate-400 italic mt-1">No Sub-Branches / Hubs mapped.</p>`;
+
+      return `
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div>
+              <span class="text-xs font-mono font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">${esc(b.branch_code)}</span>
+              <h4 class="text-sm font-bold text-slate-900 inline ml-2">${esc(b.branch_name)}</h4>
+            </div>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3 bg-slate-50/70 p-3 rounded-lg border border-slate-100">
+            <div>
+              <span class="text-[11px] uppercase font-semibold text-slate-400 block">Branch Manager</span>
+              ${userBadge(b.branch_manager, 'Unassigned')}
+            </div>
+            <div>
+              <span class="text-[11px] uppercase font-semibold text-slate-400 block">Operation Manager</span>
+              ${userBadge(b.operation_manager, 'Unassigned')}
+            </div>
+          </div>
+          <div>
+            <span class="text-xs font-semibold text-slate-600">Sub-Branches / Hubs (${(b.hubs || []).length})</span>
+            ${hubsHtml}
+          </div>
+        </div>`;
+    }
+
+    function renderZonalList(zonalNodes) {
+      if (!zonalNodes.length) return emptyCard('No Zonal Managers configured yet.');
+      return zonalNodes.map(zNode => {
+        const zm = zNode.zonal_manager;
+        const areas = zNode.area_managers || [];
+        return `
+          <details open class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <summary class="cursor-pointer bg-slate-800 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-xs uppercase font-bold text-indigo-300 block">Zonal Manager</span>
+                <span class="text-sm font-bold">${esc(zm.full_name)} (${esc(zm.user_id)})</span>
+                <span class="text-xs text-slate-300 ml-2">${esc(zm.email)}</span>
+              </div>
+              <div class="flex gap-2 text-xs">
+                <span class="bg-slate-700 px-2.5 py-1 rounded">${areas.length} Area Mgr(s)</span>
+                <span class="bg-indigo-600 px-2.5 py-1 rounded">${(zNode.zone_branches || []).length} Zone Branch(es)</span>
+              </div>
+            </summary>
+            <div class="p-5 space-y-5 bg-slate-50/50">
+              ${areas.length ? areas.map(aNode => `
+                <div class="border-l-4 border-indigo-500 pl-4 space-y-3">
+                  <div class="bg-white p-3 rounded-lg border border-slate-200 flex flex-wrap justify-between items-center">
+                    <div>
+                      <span class="text-[11px] uppercase font-bold text-indigo-600 block">Area Manager</span>
+                      ${userBadge(aNode.area_manager)}
+                    </div>
+                    <span class="text-xs bg-slate-100 px-2.5 py-1 rounded font-medium">${aNode.branches.length} Tagged Branch(es)</span>
+                  </div>
+                  <div class="grid md:grid-cols-2 gap-3">
+                    ${aNode.branches.map(renderBranchCard).join('') || '<p class="text-xs text-slate-400 italic">No branches tagged to this Area Manager.</p>'}
+                  </div>
+                </div>
+              `).join('') : '<p class="text-xs text-slate-500 italic">No Area Managers tagged under this Zonal Manager yet.</p>'}
+            </div>
+          </details>`;
+      }).join('');
+    }
+
+    /* -------------------- ZONAL & AREA PANELS -------------------- */
+
+    function renderZonalPanel(myZone, options) {
+      const areaOpts = (options.area_managers || []).map(u => `<option value="${esc(u.user_id)}">${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('');
+      const myAreaOpts = (myZone.area_managers || []).map(a => `<option value="${esc(a.area_manager.user_id)}">${esc(a.area_manager.full_name)} (${esc(a.area_manager.user_id)})</option>`).join('');
+      const bmOpts = (options.branch_managers || []).map(u => `<option value="${esc(u.user_id)}">${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('');
+      const branchOpts = (options.branches || []).map(b => `<option value="${esc(b.branch_code)}">${esc(b.branch_code)} — ${esc(b.branch_name)}</option>`).join('');
+
+      const activeAreaTags = (myZone.area_tags || []).map(t => `
+        <span class="inline-flex items-center gap-1.5 text-xs bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-full">
+          Area Mgr: <strong>${esc(t.tagged_user_id)}</strong>
+          <button onclick="removeTagById(${Number(t.id)})" class="text-rose-600 font-bold ml-1 hover:underline">×</button>
+        </span>`).join('');
+
+      return `
+        <div class="grid lg:grid-cols-2 gap-4">
+          <form onsubmit="submitZonalAreaTag(event)" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">1. Tag Area Manager to Your Zone</h3>
+            <div class="flex gap-2">
+              <select id="zm-area-select" required class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-xs">${areaOpts}</select>
+              <button class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg">Tag Area Mgr</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">${activeAreaTags || '<span class="text-xs text-slate-400">No Area Managers tagged yet.</span>'}</div>
+          </form>
+
+          <form onsubmit="submitAreaBranchTagFromZonal(event)" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">2. Tag Branch Manager to Zone Area Manager</h3>
+            <div class="grid sm:grid-cols-3 gap-2">
+              <select id="zm-target-am" required class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
+                <option value="">Select Area Mgr...</option>${myAreaOpts}
+              </select>
+              <select id="zm-target-bm" required class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
+                <option value="">Select Branch Mgr...</option>${bmOpts}
+              </select>
+              <select id="zm-target-br" required class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
+                <option value="">Select Branch...</option>${branchOpts}
+              </select>
+            </div>
+            <button class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-lg">Assign Branch Tag</button>
+          </form>
+        </div>
+
+        <section class="space-y-4">
+          <h2 class="text-lg font-bold text-slate-900">Your Zone Hierarchy Drill-Down</h2>
+          ${renderZonalList([myZone])}
+        </section>`;
+    }
+
+    function renderAreaPanel(myArea, options) {
+      const bmOpts = (options.branch_managers || []).map(u => `<option value="${esc(u.user_id)}">${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('');
+      const brOpts = (options.branches || []).map(b => `<option value="${esc(b.branch_code)}">${esc(b.branch_code)} — ${esc(b.branch_name)}</option>`).join('');
+
+      const tagPills = (myArea.tags || []).map(t => `
+        <span class="inline-flex items-center gap-1.5 text-xs bg-indigo-50 text-indigo-800 border border-indigo-200 px-3 py-1 rounded-full">
+          BM: <strong>${esc(t.tagged_user_id)}</strong> (${esc(t.branch_code || 'All')})
+          <button onclick="removeTagById(${Number(t.id)})" class="text-rose-600 font-bold ml-1">×</button>
+        </span>`).join('');
+
+      return `
+        <form onsubmit="submitAreaBranchTag(event)" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+          <h3 class="text-sm font-bold text-slate-900">Tag Branch Managers to Your Area</h3>
+          <div class="grid sm:grid-cols-3 gap-3">
+            <select id="am-bm-select" required class="border border-slate-300 rounded-lg px-3 py-2 text-xs">${bmOpts}</select>
+            <select id="am-br-select" required class="border border-slate-300 rounded-lg px-3 py-2 text-xs">${brOpts}</select>
+            <button class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg">Tag Branch Manager</button>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2">${tagPills || '<span class="text-xs text-slate-400">No Branch Managers tagged yet.</span>'}</div>
+        </form>
+
+        <section class="space-y-3">
+          <h2 class="text-lg font-bold text-slate-900">Tagged Branches (${(myArea.branches || []).length})</h2>
+          <div class="grid md:grid-cols-2 gap-4">
+            ${(myArea.branches || []).map(renderBranchCard).join('') || emptyCard('Tag a Branch Manager above to view branch operations and hubs.')}
+          </div>
+        </section>`;
+    }
+
+    function renderHubManagerPanel(hubs) {
+      if (!hubs.length) return emptyCard('No Sub-Branch / Hub is currently assigned to your User ID.');
+      return `
+        <section class="space-y-4">
+          <h2 class="text-lg font-bold text-slate-900">Hub Manager Panel — Assigned Sub-Branches</h2>
+          <div class="grid md:grid-cols-2 gap-4">
+            ${hubs.map(h => `
+              <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                  <div>
+                    <span class="text-xs font-mono font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">${esc(h.hub_code)}</span>
+                    <h3 class="text-base font-bold text-slate-900 mt-1">${esc(h.hub_name)}</h3>
+                  </div>
+                </div>
+                <div class="text-xs space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                  <div><span class="font-semibold text-slate-500">Parent Branch:</span> ${esc(h.branch_code)} ${h.parent_branch ? '— ' + esc(h.parent_branch.branch_name) : ''}</div>
+                  ${h.parent_branch ? `<div><span class="font-semibold text-slate-500">Branch Manager:</span> ${esc(h.parent_branch.branch_manager ? h.parent_branch.branch_manager.full_name + ' (' + h.parent_branch.branch_manager.email + ')' : 'Unassigned')}</div>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>`;
+    }
+
+    /* -------------------- ADMIN CONSOLE (4 TABS) -------------------- */
+
+    function switchAdminTab(tab) {
+      activeAdminTab = tab;
+      renderDashboard();
+    }
+
+    function renderAdminWorkspace(scope) {
+      const tabs = [
+        ['HIERARCHY', '1. Full Org Hierarchy'],
+        ['BRANCHES',  '2. Branches & Hubs'],
+        ['USERS',     '3. Users & Lockouts'],
+        ['TAGS',      '4. Role Tagging Matrix']
+      ];
+
+      let bodyHtml = '';
+      if (activeAdminTab === 'HIERARCHY') {
+        bodyHtml = renderZonalList(scope.zonal_hierarchy || []);
+      } else if (activeAdminTab === 'BRANCHES') {
+        bodyHtml = renderAdminBranchesTab(scope);
+      } else if (activeAdminTab === 'USERS') {
+        bodyHtml = renderAdminUsersTab(scope);
+      } else if (activeAdminTab === 'TAGS') {
+        bodyHtml = renderAdminTagsTab(scope);
+      }
+
+      return `
+        <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          ${tabs.map(([id, label]) => `
+            <button onclick="switchAdminTab('${id}')"
+              class="px-4 py-2 rounded-lg text-xs font-bold transition ${activeAdminTab === id ? 'bg-slate-900 text-white shadow' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
+              ${label}
+            </button>
+          `).join('')}
+        </div>
+        <div>${bodyHtml}</div>`;
+    }
+
+    function renderAdminBranchesTab(scope) {
+      const bms = scope.users.filter(u => u.role === 'BRANCH');
+      const oms = scope.users.filter(u => u.role === 'OPERATION');
+      const hms = scope.users.filter(u => u.role === 'HUB');
+
+      return `
+        <div class="grid lg:grid-cols-2 gap-6">
+          <form onsubmit="adminSaveBranch(event)" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">Create / Update Branch</h3>
+            <div class="grid sm:grid-cols-2 gap-2.5">
+              <input id="adm-br-code" required placeholder="Branch Code (e.g. BR-MUL-01)" class="border rounded-lg px-3 py-2 text-xs uppercase" />
+              <input id="adm-br-name" required placeholder="Branch Name" class="border rounded-lg px-3 py-2 text-xs" />
+              <select id="adm-br-bm" class="border rounded-lg px-3 py-2 text-xs">
+                <option value="">-- Branch Manager --</option>
+                ${bms.map(u => `<option value="${esc(u.user_id)}">${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('')}
+              </select>
+              <select id="adm-br-om" class="border rounded-lg px-3 py-2 text-xs">
+                <option value="">-- Operation Manager --</option>
+                ${oms.map(u => `<option value="${esc(u.user_id)}">${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('')}
+              </select>
+            </div>
+            <button class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg">Save Branch</button>
+          </form>
+
+          <form onsubmit="adminSaveHub(event)" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">Create / Update Sub-Branch (Hub)</h3>
+            <div class="grid sm:grid-cols-2 gap-2.5">
+              <input id="adm-hub-code" required placeholder="Hub Code (e.g. HUB-MUL-A)" class="border rounded-lg px-3 py-2 text-xs uppercase" />
+              <input id="adm-hub-name" required placeholder="Hub Name" class="border rounded-lg px-3 py-2 text-xs" />
+              <select id="adm-hub-br" required class="border rounded-lg px-3 py-2 text-xs">
+                <option value="">-- Parent Branch --</option>
+                ${scope.branches.map(b => `<option value="${esc(b.branch_code)}">${esc(b.branch_code)} — ${esc(b.branch_name)}</option>`).join('')}
+              </select>
+              <select id="adm-hub-hm" class="border rounded-lg px-3 py-2 text-xs">
+                <option value="">-- Hub Manager --</option>
+                ${hms.map(u => `<option value="${esc(u.user_id)}">${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('')}
+              </select>
+            </div>
+            <button class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-lg">Save Hub</button>
+          </form>
+        </div>
+
+        <div class="mt-6 bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 uppercase">
+              <tr>
+                <th class="px-4 py-3">Code</th>
+                <th class="px-4 py-3">Branch Name</th>
+                <th class="px-4 py-3">Branch Manager</th>
+                <th class="px-4 py-3">Operation Manager</th>
+                <th class="px-4 py-3">Hubs</th>
+                <th class="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${scope.branches.map(b => `
+                <tr>
+                  <td class="px-4 py-3 font-mono font-bold">${esc(b.branch_code)}</td>
+                  <td class="px-4 py-3 font-semibold">${esc(b.branch_name)}</td>
+                  <td class="px-4 py-3">${b.branch_manager ? esc(b.branch_manager.full_name) + ' (' + esc(b.branch_manager.user_id) + ')' : '—'}</td>
+                  <td class="px-4 py-3">${b.operation_manager ? esc(b.operation_manager.full_name) + ' (' + esc(b.operation_manager.user_id) + ')' : '—'}</td>
+                  <td class="px-4 py-3">${(b.hubs || []).map(h => `<span class="inline-block bg-slate-100 px-2 py-0.5 rounded mr-1 mb-1">${esc(h.hub_code)} <button onclick="adminDeleteHub('${esc(h.hub_code)}')" class="text-rose-600 font-bold">×</button></span>`).join('') || '0'}</td>
+                  <td class="px-4 py-3">
+                    <button onclick="adminDeleteBranch('${esc(b.branch_code)}')" class="text-rose-600 hover:underline font-semibold">Delete</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderAdminUsersTab(scope) {
+      const roles = ['ADMIN', 'HOD', 'ZONAL', 'AREA', 'BRANCH', 'OPERATION', 'HUB'];
+      return `
+        <form onsubmit="adminCreateUser(event)" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-6">
+          <h3 class="text-sm font-bold text-slate-900">Create Portal User (Salted SHA-256 Hashed on Server)</h3>
+          <div class="grid sm:grid-cols-5 gap-2.5">
+            <input id="adm-u-id" required placeholder="User ID (e.g. AM04)" class="border rounded-lg px-3 py-2 text-xs uppercase" />
+            <input id="adm-u-name" required placeholder="Full Name" class="border rounded-lg px-3 py-2 text-xs" />
+            <input id="adm-u-email" type="email" required placeholder="Email Address" class="border rounded-lg px-3 py-2 text-xs" />
+            <select id="adm-u-role" required class="border rounded-lg px-3 py-2 text-xs">
+              ${roles.map(r => `<option value="${r}">${r}</option>`).join('')}
+            </select>
+            <input id="adm-u-pass" type="password" required minlength="6" placeholder="Initial Password" class="border rounded-lg px-3 py-2 text-xs" />
+          </div>
+          <button class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg">Create User</button>
+        </form>
+
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 uppercase">
+              <tr>
+                <th class="px-4 py-3">User ID</th>
+                <th class="px-4 py-3">Name & Email</th>
+                <th class="px-4 py-3">Role</th>
+                <th class="px-4 py-3">Status / Failed Logins</th>
+                <th class="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${scope.users.map(u => `
+                <tr>
+                  <td class="px-4 py-3 font-mono font-bold">${esc(u.user_id)}</td>
+                  <td class="px-4 py-3"><strong>${esc(u.full_name)}</strong><div class="text-slate-400">${esc(u.email)}</div></td>
+                  <td class="px-4 py-3"><span class="bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded">${esc(u.role)}</span></td>
+                  <td class="px-4 py-3">
+                    ${u.is_active ? '<span class="text-emerald-600 font-semibold">Active</span>' : '<span class="text-rose-600 font-semibold">Disabled</span>'}
+                    ${u.failed_attempts > 0 ? `<span class="ml-2 text-amber-600">(${u.failed_attempts} failed)</span>` : ''}
+                    ${u.locked_until ? `<div class="text-rose-600 font-semibold">Locked until ${esc(u.locked_until)}</div>` : ''}
+                  </td>
+                  <td class="px-4 py-3 space-x-2">
+                    ${(u.failed_attempts > 0 || u.locked_until) ? `<button onclick="adminUserAction('${esc(u.user_id)}','UNLOCK')" class="text-indigo-600 font-semibold hover:underline">Unlock</button>` : ''}
+                    <button onclick="adminUserAction('${esc(u.user_id)}','TOGGLE_ACTIVE')" class="text-slate-600 font-semibold hover:underline">${u.is_active ? 'Deactivate' : 'Activate'}</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderAdminTagsTab(scope) {
+      const userOptions = scope.users.map(u => `<option value="${esc(u.user_id)}">[${esc(u.role)}] ${esc(u.full_name)} (${esc(u.user_id)})</option>`).join('');
+      const branchOptions = `<option value="">-- Optional Branch Scope --</option>` +
+        scope.branches.map(b => `<option value="${esc(b.branch_code)}">${esc(b.branch_code)} — ${esc(b.branch_name)}</option>`).join('');
+
+      return `
+        <form onsubmit="adminAddTag(event)" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-6">
+          <h3 class="text-sm font-bold text-slate-900">Create Hierarchical Relationship Tag</h3>
+          <div class="grid sm:grid-cols-4 gap-2.5">
+            <select id="adm-tag-type" required class="border rounded-lg px-3 py-2 text-xs">
+              <option value="HOD_TO_ZONAL">HOD_TO_ZONAL (HOD → Zonal Mgr)</option>
+              <option value="ZONAL_TO_AREA">ZONAL_TO_AREA (Zonal → Area Mgr)</option>
+              <option value="ZONAL_TO_BRANCH">ZONAL_TO_BRANCH (Zonal → Branch)</option>
+              <option value="AREA_TO_BRANCH">AREA_TO_BRANCH (Area → Branch Mgr)</option>
+            </select>
+            <select id="adm-tag-mgr" required class="border rounded-lg px-3 py-2 text-xs">${userOptions}</select>
+            <select id="adm-tag-target" required class="border rounded-lg px-3 py-2 text-xs">${userOptions}</select>
+            <select id="adm-tag-br" class="border rounded-lg px-3 py-2 text-xs">${branchOptions}</select>
+          </div>
+          <button class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg">Add Relationship Tag</button>
+        </form>
+
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 uppercase">
+              <tr>
+                <th class="px-4 py-3">ID</th>
+                <th class="px-4 py-3">Tag Type</th>
+                <th class="px-4 py-3">Superior Manager</th>
+                <th class="px-4 py-3">Tagged Subordinate</th>
+                <th class="px-4 py-3">Branch Code</th>
+                <th class="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${scope.tags.map(t => `
+                <tr>
+                  <td class="px-4 py-2.5 font-mono">${Number(t.id)}</td>
+                  <td class="px-4 py-2.5 font-semibold text-indigo-700">${esc(t.tag_type)}</td>
+                  <td class="px-4 py-2.5 font-mono font-bold">${esc(t.manager_user_id)}</td>
+                  <td class="px-4 py-2.5 font-mono">${esc(t.tagged_user_id)}</td>
+                  <td class="px-4 py-2.5 font-mono">${esc(t.branch_code || '—')}</td>
+                  <td class="px-4 py-2.5">
+                    <button onclick="removeTagById(${Number(t.id)})" class="text-rose-600 font-semibold hover:underline">Remove</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function emptyCard(msg) {
+      return `<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">${esc(msg)}</div>`;
+    }
+
+    /* ========================================================================
+       6. ACTION HANDLERS
+       ======================================================================== */
+    async function runMutation(action, payload) {
+      try {
+        const res = await apiCall(action, payload);
+        if (!res.ok) {
+          showToast(res.error || 'Operation denied.', 'error');
+          return;
+        }
+        showToast(res.message || 'Saved.', 'success');
+        await loadDashboard();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function adminSaveBranch(e) {
+      e.preventDefault();
+      runMutation('saveBranch', {
+        branch_code: document.getElementById('adm-br-code').value,
+        branch_name: document.getElementById('adm-br-name').value,
+        branch_manager_id: document.getElementById('adm-br-bm').value,
+        operation_manager_id: document.getElementById('adm-br-om').value
+      });
+    }
+
+    function adminDeleteBranch(branch_code) {
+      if (confirm('Delete branch ' + branch_code + '?')) runMutation('deleteBranch', { branch_code });
+    }
+
+    function adminSaveHub(e) {
+      e.preventDefault();
+      runMutation('saveHub', {
+        hub_code: document.getElementById('adm-hub-code').value,
+        hub_name: document.getElementById('adm-hub-name').value,
+        branch_code: document.getElementById('adm-hub-br').value,
+        hub_manager_id: document.getElementById('adm-hub-hm').value
+      });
+    }
+
+    function adminDeleteHub(hub_code) {
+      if (confirm('Delete hub ' + hub_code + '?')) runMutation('deleteHub', { hub_code });
+    }
+
+    function adminCreateUser(e) {
+      e.preventDefault();
+      runMutation('createUser', {
+        user_id: document.getElementById('adm-u-id').value,
+        full_name: document.getElementById('adm-u-name').value,
+        email: document.getElementById('adm-u-email').value,
+        role: document.getElementById('adm-u-role').value,
+        password: document.getElementById('adm-u-pass').value
+      });
+    }
+
+    function adminUserAction(target_user_id, mode) {
+      runMutation('toggleUserStatus', { target_user_id, mode });
+    }
+
+    function adminAddTag(e) {
+      e.preventDefault();
+      runMutation('addTag', {
+        tag_type: document.getElementById('adm-tag-type').value,
+        manager_user_id: document.getElementById('adm-tag-mgr').value,
+        tagged_user_id: document.getElementById('adm-tag-target').value,
+        branch_code: document.getElementById('adm-tag-br').value
+      });
+    }
+
+    function submitZonalAreaTag(e) {
+      e.preventDefault();
+      runMutation('addTag', {
+        tag_type: 'ZONAL_TO_AREA',
+        tagged_user_id: document.getElementById('zm-area-select').value
+      });
+    }
+
+    function submitAreaBranchTagFromZonal(e) {
+      e.preventDefault();
+      runMutation('addTag', {
+        tag_type: 'AREA_TO_BRANCH',
+        manager_user_id: document.getElementById('zm-target-am').value,
+        tagged_user_id: document.getElementById('zm-target-bm').value,
+        branch_code: document.getElementById('zm-target-br').value
+      });
+    }
+
+    function submitAreaBranchTag(e) {
+      e.preventDefault();
+      runMutation('addTag', {
+        tag_type: 'AREA_TO_BRANCH',
+        tagged_user_id: document.getElementById('am-bm-select').value,
+        branch_code: document.getElementById('am-br-select').value
+      });
+    }
+
+    function removeTagById(tag_id) {
+      runMutation('removeTag', { tag_id });
+    }
+
+    /* ========================================================================
+       7. TOAST & BOOTSTRAP
+       ======================================================================== */
+    function showToast(msg, type) {
+      const bar = document.getElementById('toast-bar');
+      const inner = document.getElementById('toast-inner');
+      document.getElementById('toast-text').textContent = msg;
+      bar.classList.remove('hidden');
+      const styles = {
+        error: 'bg-rose-50 text-rose-800 border border-rose-200',
+        success: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        info: 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+      };
+      inner.className = 'rounded-lg px-4 py-3 text-sm font-medium flex justify-between items-center shadow-sm ' + (styles[type] || styles.info);
+    }
+
+    function hideToast() {
+      document.getElementById('toast-bar').classList.add('hidden');
+    }
+
+    // Boot: verify auth immediately on page load
+    if (enforceRouteGuard() && !API_URL.includes('PASTE_YOUR')) {
+      loadDashboard();
+    }
+  </script>
+</body>
+</html>
